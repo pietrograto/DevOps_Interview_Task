@@ -9,28 +9,28 @@ This project uses Terragrunt to manage AWS ECS infrastructure across multiple en
 ```
 Piotr-Golpys-DevOps-task-NordLayer/
 ├── modules/
-│   └── ecs-service/          # Reusable Terraform module
-│       ├── main.tf           # Main resources
-│       ├── variables.tf      # Input variables
-│       ├── outputs.tf        # Outputs
-│       └── README.md         # Module documentation
+│   └── ecs-service/
+│       ├── main.tf
+│       ├── variables.tf
+│       └── outputs.tf
 ├── non-prod/
-│   ├── dev/                  # Development environment
+│   ├── dev/
 │   │   ├── eu-north-1/app/
 │   │   └── us-east-1/app/
-│   ├── tst/                  # Testing environment
+│   ├── tst/
 │   │   ├── eu-north-1/app/
 │   │   └── us-east-1/app/
-│   └── val/                  # Validation environment
+│   └── val/
 │       ├── eu-north-1/app/
 │       └── us-east-1/app/
-├── prod/                     # Production environment
+├── prod/
 │   ├── eu-north-1/app/
 │   └── us-east-1/app/
 ├── docs/
 │   ├── architecture.md
-│   └── s3.md                 # Backend setup guide
-└── terragrunt.hcl           # Root configuration
+│   ├── s3.md
+│   └── image.png
+└── terragrunt.hcl
 ```
 
 ## Environments
