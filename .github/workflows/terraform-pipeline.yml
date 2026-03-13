@@ -82,15 +82,15 @@ jobs:
 
       - name: Terragrunt Init
         working-directory: ${{ steps.set-path.outputs.path }}
-        run: terragrunt init
+        run: terragrunt init --terragrunt-non-interactive
 
       - name: Terragrunt Validate
         working-directory: ${{ steps.set-path.outputs.path }}
-        run: terragrunt validate
+        run: terragrunt validate --terragrunt-non-interactive
 
       - name: Terragrunt Plan
         working-directory: ${{ steps.set-path.outputs.path }}
-        run: terragrunt plan
+        run: terragrunt plan --terragrunt-non-interactive
 
       - name: Comment PR with Plan
         if: github.event_name == 'pull_request'
@@ -153,8 +153,8 @@ jobs:
 
       - name: Terragrunt Init
         working-directory: ${{ steps.set-path.outputs.path }}
-        run: terragrunt init
+        run: terragrunt init --terragrunt-non-interactive
 
       - name: Terragrunt Apply
         working-directory: ${{ steps.set-path.outputs.path }}
-        run: terragrunt apply -auto-approve
+        run: terragrunt apply -auto-approve --terragrunt-non-interactive
