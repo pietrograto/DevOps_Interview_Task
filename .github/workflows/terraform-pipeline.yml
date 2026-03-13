@@ -28,7 +28,7 @@ on:
 
 env:
   TERRAGRUNT_VERSION: "0.55.0"
-  TERRAFORM_VERSION: "1.7.6"
+  TERRAFORM_VERSION: "1.9.8"
 
 jobs:
   terragrunt-plan:
