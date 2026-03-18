@@ -1,0 +1,82 @@
+name: Terragrunt Sequential Deploy
+
+on:
+  workflow_dispatch:
+
+env:
+  TERRAGRUNT_VERSION: "0.55.0"
+  TERRAFORM_VERSION: "1.9.8"
+
+jobs:
+  # Deploy dev first
+  deploy-dev:
+    name: Deploy Dev Environments
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        region: [eu-north-1, us-east-1]
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      
+      - name: Configure AWS & Deploy
+        uses: ./.github/actions/terragrunt-deploy
+        with:
+          environment: dev
+          region: ${{ matrix.region }}
+
+  # Then test
+  deploy-tst:
+    name: Deploy Test Environments
+    runs-on: ubuntu-latest
+    needs: deploy-dev
+    strategy:
+      matrix:
+        region: [eu-north-1, us-east-1]
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      
+      - name: Configure AWS & Deploy
+        uses: ./.github/actions/terragrunt-deploy
+        with:
+          environment: tst
+          region: ${{ matrix.region }}
+
+  # Then validation
+  deploy-val:
+    name: Deploy Validation Environments
+    runs-on: ubuntu-latest
+    needs: deploy-tst
+    strategy:
+      matrix:
+        region: [eu-north-1, us-east-1]
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      
+      - name: Configure AWS & Deploy
+        uses: ./.github/actions/terragrunt-deploy
+        with:
+          environment: val
+          region: ${{ matrix.region }}
+
+  # Finally production (with approval)
+  deploy-prod:
+    name: Deploy Production Environments
+    runs-on: ubuntu-latest
+    needs: deploy-val
+    environment: prod  # Requires manual approval
+    strategy:
+      matrix:
+        region: [eu-north-1, us-east-1]
+      max-parallel: 1  # One region at a time for prod
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      
+      - name: Configure AWS & Deploy
+        uses: ./.github/actions/terragrunt-deploy
+        with:
+          environment: prod
+          region: ${{ matrix.region }}
