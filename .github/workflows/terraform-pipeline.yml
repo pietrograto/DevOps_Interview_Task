@@ -1,116 +1,21 @@
-name: Terragrunt Pipeline
+name: Terragrunt Multi-Stage Pipeline
 
 on:
-  pull_request:
+  push:
     branches:
       - main
-      - interview_task
   workflow_dispatch:
-    inputs:
-      environment:
-        description: "Environment to deploy"
-        required: true
-        default: "dev"
-        type: choice
-        options:
-          - dev
-          - tst
-          - val
-          - prod
-      region:
-        description: "AWS Region"
-        required: true
-        default: "eu-north-1"
-        type: choice
-        options:
-          - eu-north-1
-          - us-east-1
 
 env:
   TERRAGRUNT_VERSION: "0.55.0"
   TERRAFORM_VERSION: "1.9.8"
 
 jobs:
-  terragrunt-plan:
-    name: Terragrunt Plan
+  # Stage 1: Dev EU-North-1
+  deploy-dev-eu:
+    name: "🚀 Deploy Dev EU-North-1"
     runs-on: ubuntu-latest
-    permissions:
-      contents: read
-      pull-requests: write
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Configure AWS Credentials
-        uses: aws-actions/configure-aws-credentials@v4
-        with:
-          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
-          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
-          aws-region: ${{ github.event.inputs.region || 'eu-north-1' }}
-
-      - name: Setup Terraform
-        uses: hashicorp/setup-terraform@v3
-        with:
-          terraform_version: ${{ env.TERRAFORM_VERSION }}
-
-      - name: Setup Terragrunt
-        run: |
-          curl -Ls https://github.com/gruntwork-io/terragrunt/releases/download/v${{ env.TERRAGRUNT_VERSION }}/terragrunt_linux_amd64 -o terragrunt
-          chmod +x terragrunt
-          sudo mv terragrunt /usr/local/bin/
-          terragrunt --version
-
-      - name: Set Environment Path
-        id: set-path
-        run: |
-          if [ "${{ github.event_name }}" == "workflow_dispatch" ]; then
-            ENV="${{ github.event.inputs.environment }}"
-            REGION="${{ github.event.inputs.region }}"
-          else
-            ENV="dev"
-            REGION="eu-north-1"
-          fi
-
-          if [ "$ENV" == "prod" ]; then
-            PATH="prod/$REGION/app"
-          else
-            PATH="non-prod/$ENV/$REGION/app"
-          fi
-
-          echo "path=$PATH" >> $GITHUB_OUTPUT
-          echo "Deploying to: $PATH"
-
-      - name: Terragrunt Init
-        working-directory: ${{ steps.set-path.outputs.path }}
-        run: terragrunt init --terragrunt-non-interactive
-
-      - name: Terragrunt Validate
-        working-directory: ${{ steps.set-path.outputs.path }}
-        run: terragrunt validate --terragrunt-non-interactive
-
-      - name: Terragrunt Plan
-        working-directory: ${{ steps.set-path.outputs.path }}
-        run: terragrunt plan --terragrunt-non-interactive
-
-      - name: Comment PR with Plan
-        if: github.event_name == 'pull_request'
-        uses: actions/github-script@v7
-        with:
-          script: |
-            github.rest.issues.createComment({
-              issue_number: context.issue.number,
-              owner: context.repo.owner,
-              repo: context.repo.repo,
-              body: '✅ Terragrunt plan completed successfully for `${{ steps.set-path.outputs.path }}`'
-            })
-
-  terragrunt-apply:
-    name: Terragrunt Apply
-    runs-on: ubuntu-latest
-    needs: terragrunt-plan
-    if: github.event_name == 'workflow_dispatch'
-    environment:
-      name: ${{ github.event.inputs.environment }}
+    environment: dev
     permissions:
       contents: read
     steps:
@@ -122,7 +27,7 @@ jobs:
         with:
           aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
           aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
-          aws-region: ${{ github.event.inputs.region }}
+          aws-region: eu-north-1
 
       - name: Setup Terraform
         uses: hashicorp/setup-terraform@v3
@@ -134,27 +39,316 @@ jobs:
           curl -Ls https://github.com/gruntwork-io/terragrunt/releases/download/v${{ env.TERRAGRUNT_VERSION }}/terragrunt_linux_amd64 -o terragrunt
           chmod +x terragrunt
           sudo mv terragrunt /usr/local/bin/
-          terragrunt --version
 
-      - name: Set Environment Path
-        id: set-path
+      - name: Deploy Dev EU-North-1
+        working-directory: non-prod/dev/eu-north-1/app
         run: |
-          ENV="${{ github.event.inputs.environment }}"
-          REGION="${{ github.event.inputs.region }}"
+          echo "🔄 Initializing..."
+          terragrunt init --terragrunt-non-interactive
+          echo "✅ Planning..."
+          terragrunt plan --terragrunt-non-interactive
+          echo "🚀 Applying..."
+          terragrunt apply -auto-approve --terragrunt-non-interactive
+          echo "✅ Dev EU-North-1 deployed successfully!"
 
-          if [ "$ENV" == "prod" ]; then
-            PATH="prod/$REGION/app"
-          else
-            PATH="non-prod/$ENV/$REGION/app"
-          fi
+  # Stage 2: Dev US-East-1
+  deploy-dev-us:
+    name: "🚀 Deploy Dev US-East-1"
+    runs-on: ubuntu-latest
+    needs: deploy-dev-eu
+    environment: dev
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
 
-          echo "path=$PATH" >> $GITHUB_OUTPUT
-          echo "Deploying to: $PATH"
+      - name: Configure AWS Credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-region: us-east-1
 
-      - name: Terragrunt Init
-        working-directory: ${{ steps.set-path.outputs.path }}
-        run: terragrunt init --terragrunt-non-interactive
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: ${{ env.TERRAFORM_VERSION }}
 
-      - name: Terragrunt Apply
-        working-directory: ${{ steps.set-path.outputs.path }}
-        run: terragrunt apply -auto-approve --terragrunt-non-interactive
+      - name: Setup Terragrunt
+        run: |
+          curl -Ls https://github.com/gruntwork-io/terragrunt/releases/download/v${{ env.TERRAGRUNT_VERSION }}/terragrunt_linux_amd64 -o terragrunt
+          chmod +x terragrunt
+          sudo mv terragrunt /usr/local/bin/
+
+      - name: Deploy Dev US-East-1
+        working-directory: non-prod/dev/us-east-1/app
+        run: |
+          echo "🔄 Initializing..."
+          terragrunt init --terragrunt-non-interactive
+          echo "✅ Planning..."
+          terragrunt plan --terragrunt-non-interactive
+          echo "🚀 Applying..."
+          terragrunt apply -auto-approve --terragrunt-non-interactive
+          echo "✅ Dev US-East-1 deployed successfully!"
+
+  # Stage 3: Test EU-North-1
+  deploy-tst-eu:
+    name: "🧪 Deploy Test EU-North-1"
+    runs-on: ubuntu-latest
+    needs: deploy-dev-us
+    environment: tst
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Configure AWS Credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-region: eu-north-1
+
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: ${{ env.TERRAFORM_VERSION }}
+
+      - name: Setup Terragrunt
+        run: |
+          curl -Ls https://github.com/gruntwork-io/terragrunt/releases/download/v${{ env.TERRAGRUNT_VERSION }}/terragrunt_linux_amd64 -o terragrunt
+          chmod +x terragrunt
+          sudo mv terragrunt /usr/local/bin/
+
+      - name: Deploy Test EU-North-1
+        working-directory: non-prod/tst/eu-north-1/app
+        run: |
+          echo "🔄 Initializing..."
+          terragrunt init --terragrunt-non-interactive
+          echo "✅ Planning..."
+          terragrunt plan --terragrunt-non-interactive
+          echo "🚀 Applying..."
+          terragrunt apply -auto-approve --terragrunt-non-interactive
+          echo "✅ Test EU-North-1 deployed successfully!"
+
+  # Stage 4: Test US-East-1
+  deploy-tst-us:
+    name: "🧪 Deploy Test US-East-1"
+    runs-on: ubuntu-latest
+    needs: deploy-tst-eu
+    environment: tst
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Configure AWS Credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-region: us-east-1
+
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: ${{ env.TERRAFORM_VERSION }}
+
+      - name: Setup Terragrunt
+        run: |
+          curl -Ls https://github.com/gruntwork-io/terragrunt/releases/download/v${{ env.TERRAGRUNT_VERSION }}/terragrunt_linux_amd64 -o terragrunt
+          chmod +x terragrunt
+          sudo mv terragrunt /usr/local/bin/
+
+      - name: Deploy Test US-East-1
+        working-directory: non-prod/tst/us-east-1/app
+        run: |
+          echo "🔄 Initializing..."
+          terragrunt init --terragrunt-non-interactive
+          echo "✅ Planning..."
+          terragrunt plan --terragrunt-non-interactive
+          echo "🚀 Applying..."
+          terragrunt apply -auto-approve --terragrunt-non-interactive
+          echo "✅ Test US-East-1 deployed successfully!"
+
+  # Stage 5: Validation EU-North-1
+  deploy-val-eu:
+    name: "✅ Deploy Validation EU-North-1"
+    runs-on: ubuntu-latest
+    needs: deploy-tst-us
+    environment: val
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Configure AWS Credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-region: eu-north-1
+
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: ${{ env.TERRAFORM_VERSION }}
+
+      - name: Setup Terragrunt
+        run: |
+          curl -Ls https://github.com/gruntwork-io/terragrunt/releases/download/v${{ env.TERRAGRUNT_VERSION }}/terragrunt_linux_amd64 -o terragrunt
+          chmod +x terragrunt
+          sudo mv terragrunt /usr/local/bin/
+
+      - name: Deploy Validation EU-North-1
+        working-directory: non-prod/val/eu-north-1/app
+        run: |
+          echo "🔄 Initializing..."
+          terragrunt init --terragrunt-non-interactive
+          echo "✅ Planning..."
+          terragrunt plan --terragrunt-non-interactive
+          echo "🚀 Applying..."
+          terragrunt apply -auto-approve --terragrunt-non-interactive
+          echo "✅ Validation EU-North-1 deployed successfully!"
+
+  # Stage 6: Validation US-East-1
+  deploy-val-us:
+    name: "✅ Deploy Validation US-East-1"
+    runs-on: ubuntu-latest
+    needs: deploy-val-eu
+    environment: val
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Configure AWS Credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-region: us-east-1
+
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: ${{ env.TERRAFORM_VERSION }}
+
+      - name: Setup Terragrunt
+        run: |
+          curl -Ls https://github.com/gruntwork-io/terragrunt/releases/download/v${{ env.TERRAGRUNT_VERSION }}/terragrunt_linux_amd64 -o terragrunt
+          chmod +x terragrunt
+          sudo mv terragrunt /usr/local/bin/
+
+      - name: Deploy Validation US-East-1
+        working-directory: non-prod/val/us-east-1/app
+        run: |
+          echo "🔄 Initializing..."
+          terragrunt init --terragrunt-non-interactive
+          echo "✅ Planning..."
+          terragrunt plan --terragrunt-non-interactive
+          echo "🚀 Applying..."
+          terragrunt apply -auto-approve --terragrunt-non-interactive
+          echo "✅ Validation US-East-1 deployed successfully!"
+
+  # Stage 7: Production EU-North-1 (with manual approval)
+  deploy-prod-eu:
+    name: "🏭 Deploy Production EU-North-1"
+    runs-on: ubuntu-latest
+    needs: deploy-val-us
+    environment: prod  # Requires manual approval
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Configure AWS Credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-region: eu-north-1
+
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: ${{ env.TERRAFORM_VERSION }}
+
+      - name: Setup Terragrunt
+        run: |
+          curl -Ls https://github.com/gruntwork-io/terragrunt/releases/download/v${{ env.TERRAGRUNT_VERSION }}/terragrunt_linux_amd64 -o terragrunt
+          chmod +x terragrunt
+          sudo mv terragrunt /usr/local/bin/
+
+      - name: Deploy Production EU-North-1
+        working-directory: prod/eu-north-1/app
+        run: |
+          echo "🔄 Initializing..."
+          terragrunt init --terragrunt-non-interactive
+          echo "✅ Planning..."
+          terragrunt plan --terragrunt-non-interactive
+          echo "🚀 Applying..."
+          terragrunt apply -auto-approve --terragrunt-non-interactive
+          echo "✅ Production EU-North-1 deployed successfully!"
+
+  # Stage 8: Production US-East-1 (with manual approval)
+  deploy-prod-us:
+    name: "🏭 Deploy Production US-East-1"
+    runs-on: ubuntu-latest
+    needs: deploy-prod-eu
+    environment: prod  # Requires manual approval
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Configure AWS Credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-region: us-east-1
+
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: ${{ env.TERRAFORM_VERSION }}
+
+      - name: Setup Terragrunt
+        run: |
+          curl -Ls https://github.com/gruntwork-io/terragrunt/releases/download/v${{ env.TERRAGRUNT_VERSION }}/terragrunt_linux_amd64 -o terragrunt
+          chmod +x terragrunt
+          sudo mv terragrunt /usr/local/bin/
+
+      - name: Deploy Production US-East-1
+        working-directory: prod/us-east-1/app
+        run: |
+          echo "🔄 Initializing..."
+          terragrunt init --terragrunt-non-interactive
+          echo "✅ Planning..."
+          terragrunt plan --terragrunt-non-interactive
+          echo "🚀 Applying..."
+          terragrunt apply -auto-approve --terragrunt-non-interactive
+          echo "✅ Production US-East-1 deployed successfully!"
+
+  # Final notification
+  deployment-complete:
+    name: "🎉 Deployment Complete"
+    runs-on: ubuntu-latest
+    needs: deploy-prod-us
+    steps:
+      - name: Success Notification
+        run: |
+          echo "🎉 All environments deployed successfully!"
+          echo "✅ Dev EU-North-1 & US-East-1"
+          echo "✅ Test EU-North-1 & US-East-1"
+          echo "✅ Validation EU-North-1 & US-East-1"
+          echo "✅ Production EU-North-1 & US-East-1"
+          echo "🚀 Pipeline completed successfully!"
